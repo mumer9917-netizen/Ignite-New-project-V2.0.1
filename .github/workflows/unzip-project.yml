@@ -1,0 +1,83 @@
+
+name: Extract and Update Android Project
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Install Required Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip rsync
+
+      - name: Extract V3 Android Project
+        run: |
+          ZIP_NAME="IgniteScienceAcademy-Android-v3.0.zip"
+
+          if [ ! -f "$ZIP_NAME" ]; then
+            echo "ERROR: ZIP file not found!"
+            ls -lah
+            exit 1
+          fi
+
+          mkdir -p /tmp/new-project
+
+          unzip -q "$ZIP_NAME" -d /tmp/new-project
+
+          PROJECT_FILE=$(find /tmp/new-project \
+            -type f \
+            \( -name "settings.gradle.kts" -o -name "settings.gradle" \) \
+            -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: Android project not found!"
+            exit 1
+          fi
+
+          SRC=$(dirname "$PROJECT_FILE")
+
+          if [ ! -d "$SRC/app" ]; then
+            echo "ERROR: App folder missing!"
+            exit 1
+          fi
+
+          echo "Android project detected successfully!"
+
+          rsync -a --delete \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            "$SRC"/ ./
+
+      - name: Verify Android Project
+        run: |
+          test -d app
+          test -d gradle
+          test -f settings.gradle.kts -o -f settings.gradle
+          echo "Project verification successful!"
+
+      - name: Commit and Push Changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Upgrade Ignite Academy Android App V3.0"
+            git push origin HEAD:${GITHUB_REF_NAME}
+          else
+            echo "No changes detected!"
+          fi
+          
