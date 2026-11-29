@@ -12,40 +12,59 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout Current Branch
         uses: actions/checkout@v4
         with:
-          ref: v3-upgrade
+          ref: ${{ github.ref_name }}
 
-      - name: Extract ZIP
+      - name: Install Tools
+        run: sudo apt-get update && sudo apt-get install -y unzip rsync
+
+      - name: Extract Selected V3 ZIP
+        env:
+          ZIP_NAME: "YOUR-NEW-V3-ZIP-FILENAME.zip"
         run: |
-          ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
-
-          if [ -z "$ZIP" ]; then
-            echo "ZIP file not found"
+          if [ ! -f "$ZIP_NAME" ]; then
+            echo "ERROR: Selected ZIP not found: $ZIP_NAME"
+            ls -lah *.zip || true
             exit 1
           fi
 
           mkdir -p /tmp/new-project
-          unzip -q "$ZIP" -d /tmp/new-project
+          unzip -q "$ZIP_NAME" -d /tmp/new-project
 
-          SRC=/tmp/new-project
+          PROJECT_FILE=$(find /tmp/new-project \
+            -type f \( -name "settings.gradle.kts" -o -name "settings.gradle" \) \
+            -print -quit)
 
-          DIRS=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d | wc -l)
-          FILES=$(find "$SRC" -mindepth 1 -maxdepth 1 -type f | wc -l)
-
-          if [ "$DIRS" -eq 1 ] && [ "$FILES" -eq 0 ]; then
-            SRC=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: Android project root not found"
+            exit 1
           fi
+
+          SRC=$(dirname "$PROJECT_FILE")
+
+          if [ ! -d "$SRC/app" ]; then
+            echo "ERROR: App module missing"
+            exit 1
+          fi
+
+          echo "Android project found at: $SRC"
 
           rsync -a --delete \
             --exclude='.git/' \
             --exclude='.github/' \
             "$SRC"/ ./
 
-          rm -f "$ZIP"
+          rm -f "$ZIP_NAME"
 
-      - name: Commit Updated Project
+      - name: Verify Project
+        run: |
+          test -d app
+          test -f settings.gradle.kts -o -f settings.gradle
+          echo "Project files verified successfully"
+
+      - name: Commit and Push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -53,7 +72,9 @@ jobs:
           git add -A
 
           if ! git diff --cached --quiet; then
-            git commit -m "Upgrade Ignite Academy to V3.0"
-            git push origin HEAD:v3-upgrade
+            git commit -m "Upgrade Academy App to V3.0"
+            git push origin HEAD:${GITHUB_REF_NAME}
+          else
+            echo "No changes detected"
           fi
           
