@@ -1,0 +1,22 @@
+name: Extract Android Project
+
+on:
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: |
+          mkdir -p extracted
+          unzip -o Ignite-Science-Academy.zip -d extracted
+
+      - name: Show extracted files
+        run: |
+          find extracted -maxdepth 3 -type f | head -100
+          
