@@ -1,0 +1,71 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Prepare Web Files and Capacitor
+        run: |
+          if [ -f "package.json" ]; then
+            npm install
+            npm run build --if-present
+            if [ -d "dist" ]; then
+              WEB_DIR="dist"
+            elif [ -d "build" ]; then
+              WEB_DIR="build"
+            else
+              WEB_DIR="www"
+              mkdir -p www
+              find . -maxdepth 1 ! -name '.' ! -name '..' ! -name '.git' ! -name '.github' ! -name 'www' ! -name 'node_modules' ! -name 'android' ! -name 'package.json' ! -name 'package-lock.json' -exec cp -r {} www/ \;
+            fi
+          else
+            npm init -y
+            WEB_DIR="www"
+            mkdir -p www
+            find . -maxdepth 1 ! -name '.' ! -name '..' ! -name '.git' ! -name '.github' ! -name 'www' ! -name 'node_modules' ! -name 'android' ! -name 'package.json' ! -name 'package-lock.json' -exec cp -r {} www/ \;
+          fi
+
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+          if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
+            npx cap init "MyApp" "com.myapp.android" --web-dir="$WEB_DIR"
+          fi
+
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+
+          npx cap sync android
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          
