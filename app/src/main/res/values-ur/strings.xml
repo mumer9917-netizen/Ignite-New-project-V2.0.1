@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">اگنائٹ سائنس اکیڈمی</string>
+    <string name="dashboard">ڈیش بورڈ</string>
+    <string name="students">طلباء</string>
+    <string name="attendance">حاضری</string>
+    <string name="fees">فیس</string>
+    <string name="results">نتائج</string>
+    <string name="timetable">ٹائم ٹیبل</string>
+    <string name="notices">نوٹس بورڈ</string>
+    <string name="reports">رپورٹس</string>
+    <string name="settings">ترتیبات</string>
+</resources>

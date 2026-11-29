@@ -1,0 +1,3 @@
+-keep class com.ignitescience.academy.data.entity.** { *; }
+-keep class androidx.room.** { *; }
+-dontwarn javax.annotation.**

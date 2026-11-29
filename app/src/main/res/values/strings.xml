@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ignite Science Academy</string>
+    <string name="dashboard">Dashboard</string>
+    <string name="students">Students</string>
+    <string name="attendance">Attendance</string>
+    <string name="fees">Fees</string>
+    <string name="results">Results</string>
+    <string name="timetable">Timetable</string>
+    <string name="notices">Notices</string>
+    <string name="reports">Reports</string>
+    <string name="settings">Settings</string>
+</resources>
