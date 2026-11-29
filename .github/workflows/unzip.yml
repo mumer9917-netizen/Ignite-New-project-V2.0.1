@@ -1,0 +1,22 @@
+name: Unzip Files
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract and Push
+        run: |
+          unzip -o IgniteScienceAcademy-Android-*.zip
+          rm -f IgniteScienceAcademy-Android-*.zip
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add .
+          git commit -m "Extracted zip files"
+          git push
+          
