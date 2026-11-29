@@ -1,6 +1,5 @@
 package com.ignitescience.academy.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,14 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PendingActions
@@ -42,18 +42,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ignitescience.academy.R
+import com.ignitescience.academy.ui.navigation.AcademyLogoAvatar
 import com.ignitescience.academy.ui.navigation.AcademyRoute
 import com.ignitescience.academy.ui.theme.AmberWarning
-import com.ignitescience.academy.ui.theme.BrandBlue
-import com.ignitescience.academy.ui.theme.BrandPurple
 import com.ignitescience.academy.ui.theme.CrimsonDanger
 import com.ignitescience.academy.ui.theme.EmeraldSuccess
 import com.ignitescience.academy.ui.theme.LocalStrings
+import com.ignitescience.academy.ui.theme.parseComposeColor
 import com.ignitescience.academy.viewmodel.AcademyUiState
 
 @Composable
@@ -63,7 +61,10 @@ fun DashboardScreen(
     onOpenStudent: (Long) -> Unit
 ) {
     val strings = LocalStrings.current
-    val currency = state.settings.currency
+    val academy = state.activeAcademy
+    val currency = academy.currency
+    val primaryColor = parseComposeColor(academy.primaryColorHex, MaterialTheme.colorScheme.primary)
+    val secondaryColor = parseComposeColor(academy.secondaryColorHex, MaterialTheme.colorScheme.secondary)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -78,34 +79,48 @@ fun DashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(BrandBlue, BrandPurple)))
+                        .background(Brush.linearGradient(listOf(primaryColor, secondaryColor)))
                         .padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.academy_logo),
-                        contentDescription = state.settings.academyName,
+                    Box(
                         modifier = Modifier
                             .size(58.dp)
                             .clip(CircleShape)
                             .background(Color.White)
-                            .padding(4.dp)
-                    )
+                            .padding(3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AcademyLogoAvatar(
+                            logoPath = academy.logoPath,
+                            contentDescription = academy.name,
+                            sizeDp = 52
+                        )
+                    }
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            state.settings.academyName,
+                            academy.name,
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "${state.settings.academyAddress} • ${state.todayDate}",
+                            "${academy.address} • ${state.todayDate}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (academy.pdfHeaderNote.isNotBlank()) {
+                            Text(
+                                academy.pdfHeaderNote,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -131,6 +146,16 @@ fun DashboardScreen(
                     }
                 }
                 item {
+                    QuickActionButton(strings.studyPlanner, Icons.Rounded.EventNote) {
+                        onNavigate(AcademyRoute.StudyPlanner.route)
+                    }
+                }
+                item {
+                    QuickActionButton(strings.curriculumSubjects, Icons.Rounded.AutoStories) {
+                        onNavigate(AcademyRoute.ClassSubjects.route)
+                    }
+                }
+                item {
                     QuickActionButton(strings.addNotice, Icons.Rounded.Campaign) {
                         onNavigate(AcademyRoute.Notices.route)
                     }
@@ -145,7 +170,7 @@ fun DashboardScreen(
                         title = strings.totalStudents,
                         value = "${state.students.size}",
                         sub = "${strings.activeStudents}: ${state.activeStudents.size}",
-                        accent = BrandBlue,
+                        accent = primaryColor,
                         icon = Icons.Rounded.Group,
                         modifier = Modifier.weight(1f)
                     )
@@ -163,7 +188,7 @@ fun DashboardScreen(
                         title = strings.monthlyCollection,
                         value = "$currency ${state.monthlyCollectionAmount.toInt()}",
                         sub = state.currentMonth,
-                        accent = BrandPurple,
+                        accent = secondaryColor,
                         icon = Icons.Rounded.Payments,
                         modifier = Modifier.weight(1f)
                     )
@@ -175,6 +200,37 @@ fun DashboardScreen(
                         icon = Icons.Rounded.PendingActions,
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = strings.upcomingStudyTasks) {
+                val pendingTasks = state.studyPlans.filter { !it.isCompleted }.take(4)
+                if (pendingTasks.isEmpty()) {
+                    EmptyHint("No pending study plans (${state.completedStudyTasksCount} completed). Add plans from Study Planner.")
+                } else {
+                    pendingTasks.forEach { task ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onNavigate(AcademyRoute.StudyPlanner.route) }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.EventNote, null, tint = primaryColor, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(task.title, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "${task.className} • ${task.subjectName} • Due ${task.deadline}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(task.priority.name, style = MaterialTheme.typography.labelMedium, color = secondaryColor)
+                        }
+                    }
                 }
             }
         }
@@ -225,10 +281,10 @@ fun DashboardScreen(
                                 .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Quiz, null, tint = BrandPurple, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Quiz, null, tint = secondaryColor, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(exam.title, fontWeight = FontWeight.Medium)
+                                Text("${exam.title} (${exam.examType.displayName})", fontWeight = FontWeight.Medium)
                                 Text(
                                     "${exam.className} • ${exam.examDate}",
                                     style = MaterialTheme.typography.bodyMedium,

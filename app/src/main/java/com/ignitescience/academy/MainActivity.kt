@@ -25,7 +25,9 @@ class MainActivity : ComponentActivity() {
             val state by viewModel.uiState.collectAsState()
             IgniteAcademyTheme(
                 darkTheme = state.settings.isDarkMode,
-                isUrdu = state.settings.language == "ur"
+                isUrdu = state.settings.language == "ur",
+                primaryColorHex = state.activeAcademy.primaryColorHex,
+                secondaryColorHex = state.activeAcademy.secondaryColorHex
             ) {
                 IgniteAcademyRoot(viewModel = viewModel, state = state)
             }

@@ -21,45 +21,10 @@ val EmeraldSuccess = Color(0xFF16A34A)
 val AmberWarning = Color(0xFFD97706)
 val CrimsonDanger = Color(0xFFDC2626)
 
-private val LightColors = lightColorScheme(
-    primary = BrandBlue,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFDBEAFE),
-    onPrimaryContainer = Color(0xFF1E3A8A),
-    secondary = BrandPurple,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFEDE9FE),
-    onSecondaryContainer = Color(0xFF4C1D95),
-    background = Color(0xFFF8FAFC),
-    onBackground = Color(0xFF0F172A),
-    surface = Color.White,
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFF1F5F9),
-    onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFFCBD5E1),
-    error = CrimsonDanger,
-    onError = Color.White
-)
-
-private val DarkColors = darkColorScheme(
-    primary = BrandBlueLight,
-    onPrimary = Color(0xFF0B1120),
-    primaryContainer = Color(0xFF1E3A8A),
-    onPrimaryContainer = Color(0xFFDBEAFE),
-    secondary = BrandPurpleLight,
-    onSecondary = Color(0xFF0B1120),
-    secondaryContainer = Color(0xFF4C1D95),
-    onSecondaryContainer = Color(0xFFEDE9FE),
-    background = Color(0xFF0B1120),
-    onBackground = Color(0xFFF1F5F9),
-    surface = Color(0xFF111827),
-    onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = Color(0xFF1E293B),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF334155),
-    error = Color(0xFFF87171),
-    onError = Color(0xFF450A0A)
-)
+fun parseComposeColor(hex: String?, fallback: Color): Color {
+    if (hex.isNullOrBlank()) return fallback
+    return runCatching { Color(android.graphics.Color.parseColor(hex.trim())) }.getOrDefault(fallback)
+}
 
 private val AcademyTypography = Typography(
     headlineLarge = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
@@ -75,9 +40,55 @@ private val AcademyTypography = Typography(
 fun IgniteAcademyTheme(
     darkTheme: Boolean,
     isUrdu: Boolean,
+    primaryColorHex: String = "#1D4ED8",
+    secondaryColorHex: String = "#6D28D9",
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColors else LightColors
+    val primary = parseComposeColor(primaryColorHex, BrandBlue)
+    val secondary = parseComposeColor(secondaryColorHex, BrandPurple)
+
+    val colorScheme = if (darkTheme) {
+        darkColorScheme(
+            primary = primary.copy(alpha = 0.85f),
+            onPrimary = Color.White,
+            primaryContainer = primary.copy(alpha = 0.25f),
+            onPrimaryContainer = Color(0xFFDBEAFE),
+            secondary = secondary.copy(alpha = 0.85f),
+            onSecondary = Color.White,
+            secondaryContainer = secondary.copy(alpha = 0.25f),
+            onSecondaryContainer = Color(0xFFEDE9FE),
+            background = Color(0xFF0B1120),
+            onBackground = Color(0xFFF1F5F9),
+            surface = Color(0xFF111827),
+            onSurface = Color(0xFFF1F5F9),
+            surfaceVariant = Color(0xFF1E293B),
+            onSurfaceVariant = Color(0xFF94A3B8),
+            outline = Color(0xFF334155),
+            error = Color(0xFFF87171),
+            onError = Color(0xFF450A0A)
+        )
+    } else {
+        lightColorScheme(
+            primary = primary,
+            onPrimary = Color.White,
+            primaryContainer = primary.copy(alpha = 0.14f),
+            onPrimaryContainer = primary,
+            secondary = secondary,
+            onSecondary = Color.White,
+            secondaryContainer = secondary.copy(alpha = 0.14f),
+            onSecondaryContainer = secondary,
+            background = Color(0xFFF8FAFC),
+            onBackground = Color(0xFF0F172A),
+            surface = Color.White,
+            onSurface = Color(0xFF0F172A),
+            surfaceVariant = Color(0xFFF1F5F9),
+            onSurfaceVariant = Color(0xFF475569),
+            outline = Color(0xFFCBD5E1),
+            error = CrimsonDanger,
+            onError = Color.White
+        )
+    }
+
     val direction = if (isUrdu) LayoutDirection.Rtl else LayoutDirection.Ltr
     val strings = if (isUrdu) UrduStrings else EnglishStrings
 

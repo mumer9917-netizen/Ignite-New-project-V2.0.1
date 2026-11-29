@@ -5,7 +5,9 @@
     <string name="students">Students</string>
     <string name="attendance">Attendance</string>
     <string name="fees">Fees</string>
-    <string name="results">Results</string>
+    <string name="results">Exams &amp; Results</string>
+    <string name="study_planner">Study Planner</string>
+    <string name="curriculum_subjects">Class &amp; Subjects</string>
     <string name="timetable">Timetable</string>
     <string name="notices">Notices</string>
     <string name="reports">Reports</string>

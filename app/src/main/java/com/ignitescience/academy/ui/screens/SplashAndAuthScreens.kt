@@ -48,12 +48,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ignitescience.academy.R
-import com.ignitescience.academy.ui.theme.BrandBlue
-import com.ignitescience.academy.ui.theme.BrandPurple
+import com.ignitescience.academy.ui.navigation.AcademyLogoAvatar
 import com.ignitescience.academy.ui.theme.LocalStrings
 
 @Composable
-fun SplashScreen() {
+fun SplashScreen(
+    academyName: String = "Ignite Science Academy",
+    logoPath: String? = null
+) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
     val scale by animateFloatAsState(if (visible) 1f else 0.85f, tween(700), label = "logo_scale")
@@ -63,7 +65,11 @@ fun SplashScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(BrandBlue, BrandPurple))),
+            .background(
+                Brush.linearGradient(
+                    listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                )
+            ),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -73,18 +79,19 @@ fun SplashScreen() {
                 .alpha(alpha)
                 .padding(32.dp)
         ) {
-            Image(
-                painter = painterResource(R.drawable.academy_logo),
-                contentDescription = strings.appName,
+            Box(
                 modifier = Modifier
-                    .size(120.dp)
+                    .size(124.dp)
                     .clip(CircleShape)
                     .background(Color.White)
-                    .padding(8.dp)
-            )
+                    .padding(6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                AcademyLogoAvatar(logoPath = logoPath, contentDescription = academyName, sizeDp = 112)
+            }
             Spacer(Modifier.height(24.dp))
             Text(
-                text = strings.appName,
+                text = academyName.ifBlank { strings.appName },
                 style = MaterialTheme.typography.headlineLarge,
                 color = Color.White,
                 textAlign = TextAlign.Center
@@ -177,6 +184,7 @@ fun FirstRunSetupScreen(
 @Composable
 fun LockScreen(
     academyName: String,
+    logoPath: String? = null,
     snackbarHostState: SnackbarHostState,
     onLogin: (String) -> Unit
 ) {
@@ -201,11 +209,7 @@ fun LockScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.academy_logo),
-                        contentDescription = academyName,
-                        modifier = Modifier.size(76.dp).clip(CircleShape)
-                    )
+                    AcademyLogoAvatar(logoPath = logoPath, contentDescription = academyName, sizeDp = 76)
                     Text(academyName, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
                     Text(
                         "Administrator Access Required",

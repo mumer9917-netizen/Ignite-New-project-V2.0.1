@@ -61,6 +61,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ignitescience.academy.data.curriculum.PunjabCurriculum
 import com.ignitescience.academy.data.entity.StudentEntity
 import com.ignitescience.academy.ui.theme.LocalStrings
 import com.ignitescience.academy.viewmodel.AcademyUiState
@@ -187,7 +188,7 @@ fun StudentsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        "${student.className} • Roll #${student.rollNumber} • ${student.studentCode} • ${if (student.isActive) "Active" else "Inactive"}",
+                                        "${student.className}${if (student.section.isNotBlank()) " (${student.section})" else ""} • ${student.studyGroup} • Roll #${student.rollNumber} • ${if (student.isActive) "Active" else "Inactive"}",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -212,15 +213,17 @@ fun StudentsScreen(
     if (showForm) {
         StudentFormDialog(
             initial = editingStudent,
-            defaultFee = state.settings.defaultMonthlyFee,
+            defaultFee = state.activeAcademy.defaultMonthlyFee,
             defaultDate = state.todayDate,
             onDismiss = { showForm = false },
-            onSave = { name, father, cls, roll, phone, parentPhone, admDate, fee, address, notes, photo, active ->
+            onSave = { name, father, cls, section, studyGroup, roll, phone, parentPhone, admDate, fee, address, notes, photo, active ->
                 viewModel.saveStudent(
                     existingId = editingStudent?.id ?: 0L,
                     fullName = name,
                     fatherName = father,
                     className = cls,
+                    section = section,
+                    studyGroup = studyGroup,
                     rollNumber = roll,
                     contact = phone,
                     parentContact = parentPhone,
@@ -294,13 +297,15 @@ private fun StudentFormDialog(
     defaultDate: String,
     onDismiss: () -> Unit,
     onSave: (
-        String, String, String, String, String, String, String, String, String, String, String?, Boolean
+        String, String, String, String, String, String, String, String, String, String, String, String, String?, Boolean
     ) -> Unit
 ) {
     val context = LocalContext.current
     var fullName by remember { mutableStateOf(initial?.fullName ?: "") }
     var fatherName by remember { mutableStateOf(initial?.fatherName ?: "") }
-    var className by remember { mutableStateOf(initial?.className ?: "9th Science") }
+    var className by remember { mutableStateOf(initial?.className ?: "Class 9") }
+    var section by remember { mutableStateOf(initial?.section ?: "") }
+    var studyGroup by remember { mutableStateOf(initial?.studyGroup ?: "Science") }
     var rollNumber by remember { mutableStateOf(initial?.rollNumber ?: "") }
     var contact by remember { mutableStateOf(initial?.contactNumber ?: "") }
     var parentContact by remember { mutableStateOf(initial?.parentContactNumber ?: "") }
@@ -342,7 +347,20 @@ private fun StudentFormDialog(
                 }
                 OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Student Name*") }, singleLine = true)
                 OutlinedTextField(value = fatherName, onValueChange = { fatherName = it }, label = { Text("Father Name*") }, singleLine = true)
-                OutlinedTextField(value = className, onValueChange = { className = it }, label = { Text("Class (e.g. 9th Science)*") }, singleLine = true)
+                Text("Quick Select Class (Nursery - 12)", style = MaterialTheme.typography.labelMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(PunjabCurriculum.allClasses) { cls ->
+                        FilterChip(selected = className == cls, onClick = { className = cls }, label = { Text(cls) })
+                    }
+                }
+                OutlinedTextField(value = className, onValueChange = { className = it }, label = { Text("Class*") }, singleLine = true)
+                OutlinedTextField(value = section, onValueChange = { section = it }, label = { Text("Section (e.g. A / B)") }, singleLine = true)
+                Text("Study Group", style = MaterialTheme.typography.labelMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(PunjabCurriculum.studyGroups) { grp ->
+                        FilterChip(selected = studyGroup == grp, onClick = { studyGroup = grp }, label = { Text(grp) })
+                    }
+                }
                 OutlinedTextField(value = rollNumber, onValueChange = { rollNumber = it }, label = { Text("Roll Number*") }, singleLine = true)
                 OutlinedTextField(value = contact, onValueChange = { contact = it }, label = { Text("Student Contact") }, singleLine = true)
                 OutlinedTextField(value = parentContact, onValueChange = { parentContact = it }, label = { Text("Parent WhatsApp / Phone") }, singleLine = true)
@@ -358,7 +376,7 @@ private fun StudentFormDialog(
         },
         confirmButton = {
             Button(onClick = {
-                onSave(fullName, fatherName, className, rollNumber, contact, parentContact, admissionDate, monthlyFee, address, notes, photoPath, isActive)
+                onSave(fullName, fatherName, className, section, studyGroup, rollNumber, contact, parentContact, admissionDate, monthlyFee, address, notes, photoPath, isActive)
             }) {
                 Text("Save")
             }

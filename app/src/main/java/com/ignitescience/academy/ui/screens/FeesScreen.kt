@@ -57,7 +57,7 @@ fun FeesScreen(state: AcademyUiState, viewModel: AcademyViewModel) {
     var deletingPayment by remember { mutableStateOf<FeePaymentEntity?>(null) }
     var whatsAppTarget by remember { mutableStateOf<Pair<StudentEntity, Double>?>(null) }
 
-    val currency = state.settings.currency
+    val currency = state.activeAcademy.currency
     val students = remember(state.activeStudents, query) {
         val q = query.trim().lowercase()
         state.activeStudents.filter {

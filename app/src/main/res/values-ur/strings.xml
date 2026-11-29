@@ -5,7 +5,9 @@
     <string name="students">طلباء</string>
     <string name="attendance">حاضری</string>
     <string name="fees">فیس</string>
-    <string name="results">نتائج</string>
+    <string name="results">امتحانات و نتائج</string>
+    <string name="study_planner">اسٹڈی پلانر</string>
+    <string name="curriculum_subjects">کلاس اور مضامین</string>
     <string name="timetable">ٹائم ٹیبل</string>
     <string name="notices">نوٹس بورڈ</string>
     <string name="reports">رپورٹس</string>

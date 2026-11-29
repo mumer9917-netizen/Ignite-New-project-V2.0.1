@@ -6,16 +6,41 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.ignitescience.academy.data.entity.AcademyProfileEntity
 import com.ignitescience.academy.data.entity.AttendanceEntity
+import com.ignitescience.academy.data.entity.ClassSubjectTemplateEntity
 import com.ignitescience.academy.data.entity.ExamEntity
 import com.ignitescience.academy.data.entity.ExamMarkEntity
+import com.ignitescience.academy.data.entity.ExamRemarkEntity
 import com.ignitescience.academy.data.entity.ExamSubjectEntity
 import com.ignitescience.academy.data.entity.FeePaymentEntity
 import com.ignitescience.academy.data.entity.NoticeEntity
 import com.ignitescience.academy.data.entity.StudentEntity
+import com.ignitescience.academy.data.entity.StudyPlanEntity
 import com.ignitescience.academy.data.entity.TimetableEntryEntity
 import com.ignitescience.academy.data.entity.UserAccountEntity
 import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface AcademyProfileDao {
+    @Query("SELECT * FROM academy_profiles ORDER BY id ASC")
+    fun observeAll(): Flow<List<AcademyProfileEntity>>
+
+    @Query("SELECT * FROM academy_profiles ORDER BY id ASC")
+    suspend fun getAllOnce(): List<AcademyProfileEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(profile: AcademyProfileEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(profiles: List<AcademyProfileEntity>)
+
+    @Delete
+    suspend fun delete(profile: AcademyProfileEntity)
+
+    @Query("DELETE FROM academy_profiles")
+    suspend fun deleteAll()
+}
 
 @Dao
 interface StudentDao {
@@ -31,8 +56,8 @@ interface StudentDao {
     @Query("SELECT * FROM students WHERE id = :id")
     suspend fun getById(id: Long): StudentEntity?
 
-    @Query("SELECT COUNT(*) FROM students WHERE className = :className AND rollNumber = :rollNumber AND id != :excludeId")
-    suspend fun countDuplicateRoll(className: String, rollNumber: String, excludeId: Long): Int
+    @Query("SELECT COUNT(*) FROM students WHERE academyId = :academyId AND className = :className AND rollNumber = :rollNumber AND id != :excludeId")
+    suspend fun countDuplicateRoll(academyId: Long, className: String, rollNumber: String, excludeId: Long): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(student: StudentEntity): Long
@@ -55,12 +80,6 @@ interface AttendanceDao {
     @Query("SELECT * FROM attendance ORDER BY date DESC")
     fun observeAll(): Flow<List<AttendanceEntity>>
 
-    @Query("SELECT * FROM attendance WHERE date = :date")
-    fun observeByDate(date: String): Flow<List<AttendanceEntity>>
-
-    @Query("SELECT * FROM attendance WHERE studentId = :studentId ORDER BY date DESC")
-    fun observeByStudent(studentId: Long): Flow<List<AttendanceEntity>>
-
     @Query("SELECT * FROM attendance ORDER BY id ASC")
     suspend fun getAllOnce(): List<AttendanceEntity>
 
@@ -81,9 +100,6 @@ interface AttendanceDao {
 interface FeeDao {
     @Query("SELECT * FROM fee_payments ORDER BY paymentDate DESC, id DESC")
     fun observeAll(): Flow<List<FeePaymentEntity>>
-
-    @Query("SELECT * FROM fee_payments WHERE studentId = :studentId ORDER BY feeMonth DESC, id DESC")
-    fun observeByStudent(studentId: Long): Flow<List<FeePaymentEntity>>
 
     @Query("SELECT * FROM fee_payments ORDER BY id ASC")
     suspend fun getAllOnce(): List<FeePaymentEntity>
@@ -115,6 +131,9 @@ interface ExamDao {
     @Query("SELECT * FROM exam_marks ORDER BY id ASC")
     fun observeAllMarks(): Flow<List<ExamMarkEntity>>
 
+    @Query("SELECT * FROM exam_remarks ORDER BY id ASC")
+    fun observeAllRemarks(): Flow<List<ExamRemarkEntity>>
+
     @Query("SELECT * FROM exams ORDER BY id ASC")
     suspend fun getAllExamsOnce(): List<ExamEntity>
 
@@ -123,6 +142,9 @@ interface ExamDao {
 
     @Query("SELECT * FROM exam_marks ORDER BY id ASC")
     suspend fun getAllMarksOnce(): List<ExamMarkEntity>
+
+    @Query("SELECT * FROM exam_remarks ORDER BY id ASC")
+    suspend fun getAllRemarksOnce(): List<ExamRemarkEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExam(exam: ExamEntity): Long
@@ -151,6 +173,15 @@ interface ExamDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMarks(marks: List<ExamMarkEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRemark(remark: ExamRemarkEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRemarks(remarks: List<ExamRemarkEntity>)
+
+    @Query("DELETE FROM exam_remarks")
+    suspend fun deleteAllRemarks()
+
     @Query("DELETE FROM exam_marks")
     suspend fun deleteAllMarks()
 
@@ -159,6 +190,48 @@ interface ExamDao {
 
     @Query("DELETE FROM exams")
     suspend fun deleteAllExams()
+}
+
+@Dao
+interface ClassSubjectDao {
+    @Query("SELECT * FROM class_subject_templates ORDER BY className ASC, studyGroup ASC, subjectName ASC")
+    fun observeAll(): Flow<List<ClassSubjectTemplateEntity>>
+
+    @Query("SELECT * FROM class_subject_templates ORDER BY id ASC")
+    suspend fun getAllOnce(): List<ClassSubjectTemplateEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: ClassSubjectTemplateEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<ClassSubjectTemplateEntity>)
+
+    @Delete
+    suspend fun delete(item: ClassSubjectTemplateEntity)
+
+    @Query("DELETE FROM class_subject_templates")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface StudyPlanDao {
+    @Query("SELECT * FROM study_plans ORDER BY isCompleted ASC, deadline ASC, id DESC")
+    fun observeAll(): Flow<List<StudyPlanEntity>>
+
+    @Query("SELECT * FROM study_plans ORDER BY id ASC")
+    suspend fun getAllOnce(): List<StudyPlanEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(plan: StudyPlanEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(plans: List<StudyPlanEntity>)
+
+    @Delete
+    suspend fun delete(plan: StudyPlanEntity)
+
+    @Query("DELETE FROM study_plans")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -210,9 +283,6 @@ interface UserDao {
 
     @Query("SELECT * FROM user_accounts ORDER BY id ASC")
     suspend fun getAllOnce(): List<UserAccountEntity>
-
-    @Query("SELECT * FROM user_accounts WHERE username = :username LIMIT 1")
-    suspend fun getByUsername(username: String): UserAccountEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(user: UserAccountEntity): Long

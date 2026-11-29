@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.map
 private val Context.academyDataStore: DataStore<Preferences> by preferencesDataStore(name = "ignite_academy_prefs")
 
 data class AcademySettings(
+    val activeAcademyId: Long = 1L,
     val academyName: String = "Ignite Science Academy",
     val academyContact: String = "+92 300 0000000",
     val academyAddress: String = "Main Science Campus, Lahore",
@@ -31,6 +33,7 @@ data class AcademySettings(
 class AcademyPreferences(private val context: Context) {
 
     private object Keys {
+        val ACTIVE_ACADEMY_ID = longPreferencesKey("active_academy_id")
         val ACADEMY_NAME = stringPreferencesKey("academy_name")
         val ACADEMY_CONTACT = stringPreferencesKey("academy_contact")
         val ACADEMY_ADDRESS = stringPreferencesKey("academy_address")
@@ -46,6 +49,7 @@ class AcademyPreferences(private val context: Context) {
 
     val settingsFlow: Flow<AcademySettings> = context.academyDataStore.data.map { prefs ->
         AcademySettings(
+            activeAcademyId = prefs[Keys.ACTIVE_ACADEMY_ID] ?: 1L,
             academyName = prefs[Keys.ACADEMY_NAME] ?: "Ignite Science Academy",
             academyContact = prefs[Keys.ACADEMY_CONTACT] ?: "+92 300 0000000",
             academyAddress = prefs[Keys.ACADEMY_ADDRESS] ?: "Main Science Campus, Lahore",
@@ -67,6 +71,10 @@ class AcademyPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setActiveAcademyId(academyId: Long) {
+        context.academyDataStore.edit { it[Keys.ACTIVE_ACADEMY_ID] = academyId }
+    }
+
     suspend fun updateSettings(
         academyName: String,
         academyContact: String,
@@ -75,9 +83,11 @@ class AcademyPreferences(private val context: Context) {
         isDarkMode: Boolean,
         currency: String,
         defaultMonthlyFee: Double,
-        sessionTimeoutMinutes: Int
+        sessionTimeoutMinutes: Int,
+        activeAcademyId: Long? = null
     ) {
         context.academyDataStore.edit { prefs ->
+            if (activeAcademyId != null) prefs[Keys.ACTIVE_ACADEMY_ID] = activeAcademyId
             prefs[Keys.ACADEMY_NAME] = academyName
             prefs[Keys.ACADEMY_CONTACT] = academyContact
             prefs[Keys.ACADEMY_ADDRESS] = academyAddress

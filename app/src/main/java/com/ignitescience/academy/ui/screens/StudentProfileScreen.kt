@@ -33,8 +33,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ignitescience.academy.data.entity.AttendanceStatus
-import com.ignitescience.academy.ui.theme.BrandBlue
-import com.ignitescience.academy.ui.theme.BrandPurple
+import com.ignitescience.academy.ui.theme.CrimsonDanger
+import com.ignitescience.academy.ui.theme.EmeraldSuccess
 import com.ignitescience.academy.viewmodel.AcademyUiState
 import com.ignitescience.academy.viewmodel.AcademyViewModel
 
@@ -47,7 +47,11 @@ fun StudentProfileScreen(
 ) {
     val student = state.students.firstOrNull { it.id == studentId }
     if (student == null) {
-        Column(modifier = Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
             Text("Student record not found.")
             Spacer(Modifier.height(12.dp))
             Button(onClick = onBack) { Text("Back") }
@@ -59,6 +63,7 @@ fun StudentProfileScreen(
     val presentCount = attendance.count { it.status == AttendanceStatus.PRESENT }
     val attendancePct = if (attendance.isEmpty()) 0.0 else (presentCount * 100.0 / attendance.size)
     val fees = state.fees.filter { it.studentId == student.id }.sortedByDescending { it.feeMonth }
+    val performance = state.computeStudentPerformance(student.id)
 
     val examHistory = state.exams.mapNotNull { exam ->
         val subs = state.subjects.filter { it.examId == exam.id }
@@ -82,11 +87,11 @@ fun StudentProfileScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
-                Text("Student Profile", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text("Student Performance & Profile", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 Button(onClick = { viewModel.exportStudentProfilePdf(student) }, shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Rounded.PictureAsPdf, null)
                     Spacer(Modifier.width(6.dp))
-                    Text("PDF")
+                    Text("Report PDF")
                 }
             }
         }
@@ -99,7 +104,36 @@ fun StudentProfileScreen(
                     Column {
                         Text(student.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text("Father: ${student.fatherName}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${student.className} • Roll #${student.rollNumber} • ${student.studentCode}", color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            "${student.className}${if (student.section.isNotBlank()) " (${student.section})" else ""} • ${student.studyGroup} • Roll #${student.rollNumber}",
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard("Performance Report Summary") {
+                InfoLine("Overall Exam Average", "${"%.1f".format(performance.averageExamPct)}%")
+                InfoLine("Overall Attendance", "${"%.1f".format(attendancePct)}%")
+                Spacer(Modifier.height(6.dp))
+                Text("Subject Strengths (>=75%)", fontWeight = FontWeight.SemiBold, color = EmeraldSuccess, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    if (performance.strengths.isEmpty()) "No subjects >=75% recorded yet." else performance.strengths.joinToString(", "),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(Modifier.height(6.dp))
+                Text("Areas Needing Improvement (<50%)", fontWeight = FontWeight.SemiBold, color = CrimsonDanger, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    if (performance.improvementAreas.isEmpty()) "No weak subjects identified." else performance.improvementAreas.joinToString(", "),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (performance.monthlySummaries.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Monthly Exam Summaries", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
+                    performance.monthlySummaries.forEach { (ym, avg) ->
+                        InfoLine(ym, "${"%.1f".format(avg)}% • Grade ${AcademyViewModel.gradeFor(avg, state.activeAcademy)}")
                     }
                 }
             }
@@ -107,8 +141,9 @@ fun StudentProfileScreen(
 
         item {
             SectionCard("Personal & Admission Details") {
+                InfoLine("Student Code", student.studentCode)
                 InfoLine("Admission Date", student.admissionDate)
-                InfoLine("Monthly Fee", "${state.settings.currency} ${student.monthlyFee.toInt()}")
+                InfoLine("Monthly Fee", "${state.activeAcademy.currency} ${student.monthlyFee.toInt()}")
                 InfoLine("Contact", student.contactNumber.ifBlank { "—" })
                 InfoLine("Parent Contact", student.parentContactNumber.ifBlank { "—" })
                 InfoLine("Address", student.address.ifBlank { "—" })
@@ -137,7 +172,7 @@ fun StudentProfileScreen(
                     fees.forEach { f ->
                         InfoLine(
                             "${f.feeMonth} (#${f.receiptNumber})",
-                            "Paid ${state.settings.currency} ${f.amountPaid.toInt()} • Bal ${f.remainingBalance.toInt()}"
+                            "Paid ${state.activeAcademy.currency} ${f.amountPaid.toInt()} • Bal ${f.remainingBalance.toInt()}"
                         )
                     }
                 }
@@ -174,10 +209,12 @@ private fun InfoLine(label: String, value: String) {
 
 @Composable
 fun PerformanceLineChart(values: List<Float>) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
     Canvas(modifier = Modifier.fillMaxWidth().height(150.dp).padding(8.dp)) {
         if (values.size == 1) {
             val y = size.height * (1f - (values[0] / 100f).coerceIn(0f, 1f))
-            drawCircle(BrandPurple, radius = 8f, center = Offset(size.width / 2f, y))
+            drawCircle(secondary, radius = 8f, center = Offset(size.width / 2f, y))
             return@Canvas
         }
         val path = Path()
@@ -186,8 +223,8 @@ fun PerformanceLineChart(values: List<Float>) {
             val x = idx * stepX
             val y = size.height * (1f - (v / 100f).coerceIn(0f, 1f))
             if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            drawCircle(BrandBlue, radius = 6f, center = Offset(x, y))
+            drawCircle(primary, radius = 6f, center = Offset(x, y))
         }
-        drawPath(path, color = BrandPurple, style = Stroke(width = 4f, cap = StrokeCap.Round))
+        drawPath(path, color = secondary, style = Stroke(width = 4f, cap = StrokeCap.Round))
     }
 }

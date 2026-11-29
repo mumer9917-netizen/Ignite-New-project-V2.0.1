@@ -7,15 +7,22 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ignitescience.academy.IgniteAcademyApp
 import com.ignitescience.academy.data.backup.BackupSummary
+import com.ignitescience.academy.data.entity.AcademyProfileEntity
 import com.ignitescience.academy.data.entity.AttendanceEntity
 import com.ignitescience.academy.data.entity.AttendanceStatus
+import com.ignitescience.academy.data.entity.ClassSubjectTemplateEntity
 import com.ignitescience.academy.data.entity.ExamEntity
 import com.ignitescience.academy.data.entity.ExamMarkEntity
+import com.ignitescience.academy.data.entity.ExamRemarkEntity
 import com.ignitescience.academy.data.entity.ExamSubjectEntity
+import com.ignitescience.academy.data.entity.ExamType
 import com.ignitescience.academy.data.entity.FeePaymentEntity
 import com.ignitescience.academy.data.entity.NoticeCategory
 import com.ignitescience.academy.data.entity.NoticeEntity
 import com.ignitescience.academy.data.entity.StudentEntity
+import com.ignitescience.academy.data.entity.StudyPlanEntity
+import com.ignitescience.academy.data.entity.StudyPlanPeriod
+import com.ignitescience.academy.data.entity.TaskPriority
 import com.ignitescience.academy.data.entity.TimetableEntryEntity
 import com.ignitescience.academy.data.entity.UserAccountEntity
 import com.ignitescience.academy.data.entity.UserRole
@@ -45,15 +52,36 @@ data class TopPerformer(
     val averagePct: Double
 )
 
+data class SubjectAverage(
+    val subjectName: String,
+    val averagePct: Double
+)
+
+data class StudentPerformanceReport(
+    val attendancePct: Double,
+    val averageExamPct: Double,
+    val subjectAverages: List<SubjectAverage>,
+    val strengths: List<String>,
+    val improvementAreas: List<String>,
+    val monthlySummaries: List<Pair<String, Double>>
+)
+
 data class AcademyUiState(
     val authStage: AuthStage = AuthStage.SPLASH,
     val settings: AcademySettings = AcademySettings(),
+    val academyProfiles: List<AcademyProfileEntity> = listOf(AcademyProfileEntity(id = 1L)),
+    val activeAcademy: AcademyProfileEntity = AcademyProfileEntity(id = 1L),
+    val allStudentCodes: Set<String> = emptySet(),
+    val maxStudentId: Long = 0L,
     val students: List<StudentEntity> = emptyList(),
     val attendance: List<AttendanceEntity> = emptyList(),
     val fees: List<FeePaymentEntity> = emptyList(),
     val exams: List<ExamEntity> = emptyList(),
     val subjects: List<ExamSubjectEntity> = emptyList(),
     val marks: List<ExamMarkEntity> = emptyList(),
+    val remarks: List<ExamRemarkEntity> = emptyList(),
+    val classSubjects: List<ClassSubjectTemplateEntity> = emptyList(),
+    val studyPlans: List<StudyPlanEntity> = emptyList(),
     val timetable: List<TimetableEntryEntity> = emptyList(),
     val notices: List<NoticeEntity> = emptyList(),
     val users: List<UserAccountEntity> = emptyList(),
@@ -89,6 +117,12 @@ data class AcademyUiState(
             (s.monthlyFee - paid).coerceAtLeast(0.0)
         }
 
+    val pendingStudyTasksCount: Int
+        get() = studyPlans.count { !it.isCompleted }
+
+    val completedStudyTasksCount: Int
+        get() = studyPlans.count { it.isCompleted }
+
     val topPerformers: List<TopPerformer>
         get() {
             if (exams.isEmpty() || marks.isEmpty()) return emptyList()
@@ -108,6 +142,57 @@ data class AcademyUiState(
                 if (pcts.isEmpty()) null else TopPerformer(student, pcts.average())
             }.sortedByDescending { it.averagePct }.take(5)
         }
+
+    fun computeStudentPerformance(studentId: Long): StudentPerformanceReport {
+        val att = attendance.filter { it.studentId == studentId }
+        val present = att.count { it.status == AttendanceStatus.PRESENT }
+        val attPct = if (att.isEmpty()) 0.0 else (present * 100.0 / att.size)
+
+        val studentMarks = marks.filter { it.studentId == studentId }
+        val perSubject = mutableMapOf<String, MutableList<Double>>()
+        val monthly = mutableMapOf<String, MutableList<Double>>()
+        val examPcts = mutableListOf<Double>()
+
+        exams.forEach { ex ->
+            val subs = subjects.filter { it.examId == ex.id }
+            val exMarks = studentMarks.filter { it.examId == ex.id }
+            if (subs.isNotEmpty() && exMarks.isNotEmpty()) {
+                val totMax = subs.sumOf { it.totalMarks }
+                var totObt = 0.0
+                subs.forEach { sub ->
+                    val m = exMarks.firstOrNull { it.subjectId == sub.id }
+                    if (m != null && sub.totalMarks > 0) {
+                        totObt += m.obtainedMarks
+                        val subPct = (m.obtainedMarks / sub.totalMarks) * 100.0
+                        perSubject.getOrPut(sub.subjectName) { mutableListOf() }.add(subPct)
+                    }
+                }
+                if (totMax > 0) {
+                    val pct = (totObt / totMax) * 100.0
+                    examPcts.add(pct)
+                    val ym = ex.examDate.take(7)
+                    if (ym.length == 7) {
+                        monthly.getOrPut(ym) { mutableListOf() }.add(pct)
+                    }
+                }
+            }
+        }
+
+        val subAvgs = perSubject.map { (name, list) -> SubjectAverage(name, list.average()) }
+            .sortedByDescending { it.averagePct }
+        val strengths = subAvgs.filter { it.averagePct >= 75.0 }.map { "${it.subjectName} (${"%.0f".format(it.averagePct)}%)" }
+        val weaknesses = subAvgs.filter { it.averagePct < 50.0 }.map { "${it.subjectName} (${"%.0f".format(it.averagePct)}%)" }
+        val monthList = monthly.entries.sortedBy { it.key }.map { it.key to it.value.average() }
+
+        return StudentPerformanceReport(
+            attendancePct = attPct,
+            averageExamPct = if (examPcts.isEmpty()) 0.0 else examPcts.average(),
+            subjectAverages = subAvgs,
+            strengths = strengths,
+            improvementAreas = weaknesses,
+            monthlySummaries = monthList
+        )
+    }
 }
 
 class AcademyViewModel(application: Application) : AndroidViewModel(application) {
@@ -122,38 +207,94 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
     private val pendingRestore = MutableStateFlow<Pair<String, BackupSummary>?>(null)
     private var lastActivityMs = System.currentTimeMillis()
 
+    @Suppress("UNCHECKED_CAST")
     val uiState: StateFlow<AcademyUiState> = combine(
         authStage,
         prefs.settingsFlow,
+        repo.academyProfiles,
         repo.students,
         repo.attendance,
         repo.fees,
         repo.exams,
         repo.examSubjects,
         repo.examMarks,
+        repo.examRemarks,
+        repo.classSubjects,
+        repo.studyPlans,
         repo.timetable,
         repo.notices,
         repo.users,
         feedback,
         pendingRestore
     ) { values ->
-        @Suppress("UNCHECKED_CAST")
+        val currentAuth = values[0] as AuthStage
+        val settings = values[1] as AcademySettings
+        val profiles = (values[2] as List<AcademyProfileEntity>).ifEmpty { listOf(AcademyProfileEntity(id = 1L)) }
+        val activeAcademy = profiles.firstOrNull { it.id == settings.activeAcademyId } ?: profiles.first()
+        val academyId = activeAcademy.id
+
+        val allStudents = values[3] as List<StudentEntity>
+        val scopedStudents = allStudents.filter { it.academyId == academyId }
+        val scopedStudentIds = scopedStudents.map { it.id }.toSet()
+
+        val allAttendance = values[4] as List<AttendanceEntity>
+        val scopedAttendance = allAttendance.filter { it.studentId in scopedStudentIds }
+
+        val allFees = values[5] as List<FeePaymentEntity>
+        val scopedFees = allFees.filter { it.studentId in scopedStudentIds }
+
+        val allExams = values[6] as List<ExamEntity>
+        val scopedExams = allExams.filter { it.academyId == academyId }
+        val scopedExamIds = scopedExams.map { it.id }.toSet()
+
+        val allSubjects = values[7] as List<ExamSubjectEntity>
+        val scopedSubjects = allSubjects.filter { it.examId in scopedExamIds }
+
+        val allMarks = values[8] as List<ExamMarkEntity>
+        val scopedMarks = allMarks.filter { it.examId in scopedExamIds }
+
+        val allRemarks = values[9] as List<ExamRemarkEntity>
+        val scopedRemarks = allRemarks.filter { it.examId in scopedExamIds }
+
+        val allClassSubjects = values[10] as List<ClassSubjectTemplateEntity>
+        val scopedClassSubjects = allClassSubjects.filter { it.academyId == academyId }
+
+        val allStudyPlans = values[11] as List<StudyPlanEntity>
+        val scopedStudyPlans = allStudyPlans.filter { it.academyId == academyId }
+
+        val allTimetable = values[12] as List<TimetableEntryEntity>
+        val scopedTimetable = allTimetable.filter { it.academyId == academyId }
+
+        val allNotices = values[13] as List<NoticeEntity>
+        val scopedNotices = allNotices.filter { it.academyId == academyId }
+
+        val users = values[14] as List<UserAccountEntity>
+        val fb = values[15] as? Pair<String, Boolean>
+        val pr = values[16] as? Pair<String, BackupSummary>
+
         AcademyUiState(
-            authStage = values[0] as AuthStage,
-            settings = values[1] as AcademySettings,
-            students = values[2] as List<StudentEntity>,
-            attendance = values[3] as List<AttendanceEntity>,
-            fees = values[4] as List<FeePaymentEntity>,
-            exams = values[5] as List<ExamEntity>,
-            subjects = values[6] as List<ExamSubjectEntity>,
-            marks = values[7] as List<ExamMarkEntity>,
-            timetable = values[8] as List<TimetableEntryEntity>,
-            notices = values[9] as List<NoticeEntity>,
-            users = values[10] as List<UserAccountEntity>,
-            feedbackMessage = (values[11] as? Pair<String, Boolean>)?.first,
-            isError = (values[11] as? Pair<String, Boolean>)?.second ?: false,
-            pendingRestoreJson = (values[12] as? Pair<String, BackupSummary>)?.first,
-            pendingRestoreSummary = (values[12] as? Pair<String, BackupSummary>)?.second
+            authStage = currentAuth,
+            settings = settings,
+            academyProfiles = profiles,
+            activeAcademy = activeAcademy,
+            allStudentCodes = allStudents.map { it.studentCode }.toSet(),
+            maxStudentId = allStudents.maxOfOrNull { it.id } ?: 0L,
+            students = scopedStudents,
+            attendance = scopedAttendance,
+            fees = scopedFees,
+            exams = scopedExams,
+            subjects = scopedSubjects,
+            marks = scopedMarks,
+            remarks = scopedRemarks,
+            classSubjects = scopedClassSubjects,
+            studyPlans = scopedStudyPlans,
+            timetable = scopedTimetable,
+            notices = scopedNotices,
+            users = users,
+            feedbackMessage = fb?.first,
+            isError = fb?.second ?: false,
+            pendingRestoreJson = pr?.first,
+            pendingRestoreSummary = pr?.second
         )
     }.stateIn(
         scope = viewModelScope,
@@ -163,6 +304,7 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         viewModelScope.launch {
+            repo.ensureDefaultAcademyAndCurriculum()
             delay(1300)
             val currentSettings = prefs.settingsFlow.first()
             authStage.value = if (currentSettings.adminPinHash.isBlank()) {
@@ -263,11 +405,77 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
         authStage.value = AuthStage.LOCKED
     }
 
+    fun switchAcademy(academyId: Long) {
+        touchActivity()
+        viewModelScope.launch {
+            prefs.setActiveAcademyId(academyId)
+            val target = uiState.value.academyProfiles.firstOrNull { it.id == academyId }
+            if (target != null) {
+                prefs.updateSettings(
+                    academyName = target.name,
+                    academyContact = target.contactNumber,
+                    academyAddress = target.address,
+                    language = uiState.value.settings.language,
+                    isDarkMode = uiState.value.settings.isDarkMode,
+                    currency = target.currency,
+                    defaultMonthlyFee = target.defaultMonthlyFee,
+                    sessionTimeoutMinutes = uiState.value.settings.sessionTimeoutMinutes,
+                    activeAcademyId = target.id
+                )
+                showMessage("Switched to ${target.name}")
+            }
+        }
+    }
+
+    fun saveAcademyProfile(profile: AcademyProfileEntity, switchToNew: Boolean = true) {
+        touchActivity()
+        if (profile.name.isBlank()) {
+            showMessage("Academy name is required", true)
+            return
+        }
+        viewModelScope.launch {
+            val savedId = repo.saveAcademyProfile(profile)
+            if (switchToNew || profile.id == uiState.value.activeAcademy.id) {
+                prefs.updateSettings(
+                    academyName = profile.name.trim(),
+                    academyContact = profile.contactNumber.trim(),
+                    academyAddress = profile.address.trim(),
+                    language = uiState.value.settings.language,
+                    isDarkMode = uiState.value.settings.isDarkMode,
+                    currency = profile.currency.trim().ifBlank { "PKR" },
+                    defaultMonthlyFee = profile.defaultMonthlyFee,
+                    sessionTimeoutMinutes = uiState.value.settings.sessionTimeoutMinutes,
+                    activeAcademyId = savedId
+                )
+            }
+            showMessage("Academy branding & settings saved")
+        }
+    }
+
+    fun deleteAcademyProfile(profile: AcademyProfileEntity) {
+        touchActivity()
+        viewModelScope.launch {
+            repo.deleteAcademyProfile(profile)
+                .onSuccess {
+                    val remaining = uiState.value.academyProfiles.firstOrNull { it.id != profile.id }
+                    if (remaining != null) {
+                        prefs.setActiveAcademyId(remaining.id)
+                    }
+                    showMessage("Removed academy profile ${profile.name}")
+                }
+                .onFailure {
+                    showMessage(it.message ?: "Cannot delete last academy profile", true)
+                }
+        }
+    }
+
     fun saveStudent(
         existingId: Long,
         fullName: String,
         fatherName: String,
         className: String,
+        section: String,
+        studyGroup: String,
         rollNumber: String,
         contact: String,
         parentContact: String,
@@ -289,11 +497,12 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         viewModelScope.launch {
-            val existing = uiState.value.students.firstOrNull { it.id == existingId }
+            val state = uiState.value
+            val existing = state.students.firstOrNull { it.id == existingId }
             val year = admissionDate.take(4).ifBlank { "2026" }
-            var nextSeq = (uiState.value.students.maxOfOrNull { it.id } ?: 0L) + 1
+            var nextSeq = state.maxStudentId + 1
             var generatedCode = "ISA-$year-${nextSeq.toString().padStart(3, '0')}"
-            while (existing == null && uiState.value.students.any { it.studentCode == generatedCode }) {
+            while (existing == null && generatedCode in state.allStudentCodes) {
                 nextSeq++
                 generatedCode = "ISA-$year-${nextSeq.toString().padStart(3, '0')}"
             }
@@ -302,11 +511,14 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
             val result = repo.saveStudent(
                 StudentEntity(
                     id = existingId,
+                    academyId = existing?.academyId ?: state.activeAcademy.id,
                     studentCode = code,
                     fullName = fullName.trim(),
                     fatherName = fatherName.trim(),
                     photoPath = photoPath,
                     className = className.trim(),
+                    section = section.trim(),
+                    studyGroup = studyGroup.trim().ifBlank { "General" },
                     rollNumber = rollNumber.trim(),
                     contactNumber = contact.trim(),
                     parentContactNumber = parentContact.trim(),
@@ -392,7 +604,7 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
             )
             showMessage("Receipt #${saved.receiptNumber} recorded")
             if (shareReceiptPdf) {
-                val pdf = pdfGenerator.generateFeeReceiptPdf(uiState.value.settings, student, saved)
+                val pdf = pdfGenerator.generateFeeReceiptPdf(uiState.value.activeAcademy, student, saved)
                 pdfGenerator.shareFile(pdf, "application/pdf", "Share Fee Receipt")
             }
         }
@@ -409,21 +621,22 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
     fun shareExistingReceiptPdf(student: StudentEntity, payment: FeePaymentEntity) {
         touchActivity()
         viewModelScope.launch {
-            val pdf = pdfGenerator.generateFeeReceiptPdf(uiState.value.settings, student, payment)
+            val pdf = pdfGenerator.generateFeeReceiptPdf(uiState.value.activeAcademy, student, payment)
             pdfGenerator.shareFile(pdf, "application/pdf", "Share Fee Receipt")
         }
     }
 
     fun launchWhatsAppReminder(student: StudentEntity, month: String, pendingAmount: Double) {
         touchActivity()
+        val academy = uiState.value.activeAcademy
         val phone = (student.parentContactNumber.ifBlank { student.contactNumber })
             .replace(Regex("[^0-9+]"), "")
         val message = buildString {
             append("Assalam-o-Alaikum,\n")
-            append("${uiState.value.settings.academyName} Fee Reminder\n")
+            append("${academy.name} Fee Reminder\n")
             append("Student: ${student.fullName} (${student.className})\n")
             append("Month: $month\n")
-            append("Pending Fee: ${uiState.value.settings.currency} ${pendingAmount.toInt()}\n")
+            append("Pending Fee: ${academy.currency} ${pendingAmount.toInt()}\n")
             append("Please submit the fee at your earliest convenience. Thank you.")
         }
         val encoded = URLEncoder.encode(message, "UTF-8")
@@ -439,7 +652,16 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
             .onFailure { showMessage("WhatsApp or browser not available", true) }
     }
 
-    fun createExam(title: String, date: String, className: String, isUpcoming: Boolean, subjects: List<Pair<String, Double>>) {
+    fun createExam(
+        title: String,
+        examType: ExamType,
+        date: String,
+        className: String,
+        section: String,
+        studyGroup: String,
+        isUpcoming: Boolean,
+        subjects: List<Pair<String, Double>>
+    ) {
         touchActivity()
         if (title.isBlank() || className.isBlank() || subjects.isEmpty()) {
             showMessage("Exam title, class, and at least one subject required", true)
@@ -447,7 +669,16 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             repo.saveExamWithSubjects(
-                ExamEntity(title = title.trim(), examDate = date.trim(), className = className.trim(), isUpcoming = isUpcoming),
+                ExamEntity(
+                    academyId = uiState.value.activeAcademy.id,
+                    title = title.trim(),
+                    examType = examType,
+                    examDate = date.trim(),
+                    className = className.trim(),
+                    section = section.trim(),
+                    studyGroup = studyGroup.trim().ifBlank { "General" },
+                    isUpcoming = isUpcoming
+                ),
                 subjects
             )
             showMessage("Examination created")
@@ -469,7 +700,12 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveExamMark(examId: Long, subjectId: Long, studentId: Long, obtainedText: String, maxMarks: Double) {
         touchActivity()
-        val obt = obtainedText.toDoubleOrNull() ?: return
+        if (obtainedText.isBlank()) return
+        val obt = obtainedText.toDoubleOrNull()
+        if (obt == null) {
+            showMessage("Enter a numeric mark", true)
+            return
+        }
         if (obt < 0 || obt > maxMarks) {
             showMessage("Marks must be between 0 and ${maxMarks.toInt()}", true)
             return
@@ -479,11 +715,119 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun saveExamRemark(examId: Long, studentId: Long, remarks: String) {
+        touchActivity()
+        viewModelScope.launch {
+            repo.saveExamRemark(examId, studentId, remarks)
+            showMessage("Teacher remarks saved")
+        }
+    }
+
     fun deleteExam(exam: ExamEntity) {
         touchActivity()
         viewModelScope.launch {
             repo.deleteExam(exam)
             showMessage("Examination deleted")
+        }
+    }
+
+    fun saveClassSubjectTemplate(
+        id: Long,
+        className: String,
+        studyGroup: String,
+        subjectName: String,
+        maxMarksText: String,
+        isCompulsory: Boolean
+    ) {
+        touchActivity()
+        val max = maxMarksText.toDoubleOrNull()
+        if (className.isBlank() || subjectName.isBlank() || max == null || max <= 0) {
+            showMessage("Valid class, subject name, and total marks required", true)
+            return
+        }
+        viewModelScope.launch {
+            repo.saveClassSubject(
+                ClassSubjectTemplateEntity(
+                    id = id,
+                    academyId = uiState.value.activeAcademy.id,
+                    className = className.trim(),
+                    studyGroup = studyGroup.trim().ifBlank { "General" },
+                    subjectName = subjectName.trim(),
+                    maxMarks = max,
+                    isCompulsory = isCompulsory
+                )
+            )
+            showMessage("Subject curriculum saved")
+        }
+    }
+
+    fun deleteClassSubjectTemplate(item: ClassSubjectTemplateEntity) {
+        touchActivity()
+        viewModelScope.launch {
+            repo.deleteClassSubject(item)
+            showMessage("Removed ${item.subjectName}")
+        }
+    }
+
+    fun loadPunjabPresetForClass(className: String, studyGroup: String) {
+        touchActivity()
+        viewModelScope.launch {
+            repo.resetPunjabTemplatesForClass(uiState.value.activeAcademy.id, className, studyGroup)
+            showMessage("Punjab curriculum templates loaded for $className ($studyGroup)")
+        }
+    }
+
+    fun saveStudyPlan(
+        id: Long,
+        period: StudyPlanPeriod,
+        className: String,
+        studentId: Long?,
+        subjectName: String,
+        chapter: String,
+        title: String,
+        description: String,
+        deadline: String,
+        priority: TaskPriority,
+        isCompleted: Boolean
+    ) {
+        touchActivity()
+        if (title.isBlank() || className.isBlank() || subjectName.isBlank()) {
+            showMessage("Task title, class, and subject are required", true)
+            return
+        }
+        viewModelScope.launch {
+            repo.saveStudyPlan(
+                StudyPlanEntity(
+                    id = id,
+                    academyId = uiState.value.activeAcademy.id,
+                    period = period,
+                    className = className.trim(),
+                    studentId = studentId,
+                    subjectName = subjectName.trim(),
+                    chapter = chapter.trim(),
+                    title = title.trim(),
+                    description = description.trim(),
+                    deadline = deadline.trim(),
+                    priority = priority,
+                    isCompleted = isCompleted
+                )
+            )
+            showMessage(if (id == 0L) "Study plan added" else "Study plan updated")
+        }
+    }
+
+    fun toggleStudyPlanCompleted(plan: StudyPlanEntity) {
+        touchActivity()
+        viewModelScope.launch {
+            repo.saveStudyPlan(plan.copy(isCompleted = !plan.isCompleted))
+        }
+    }
+
+    fun deleteStudyPlan(plan: StudyPlanEntity) {
+        touchActivity()
+        viewModelScope.launch {
+            repo.deleteStudyPlan(plan)
+            showMessage("Study task deleted")
         }
     }
 
@@ -503,7 +847,16 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             repo.saveTimetableEntry(
-                TimetableEntryEntity(id, className.trim(), dayOfWeek, subjectName.trim(), teacherName.trim(), startTime.trim(), endTime.trim())
+                TimetableEntryEntity(
+                    id = id,
+                    academyId = uiState.value.activeAcademy.id,
+                    className = className.trim(),
+                    dayOfWeek = dayOfWeek,
+                    subjectName = subjectName.trim(),
+                    teacherName = teacherName.trim(),
+                    startTime = startTime.trim(),
+                    endTime = endTime.trim()
+                )
             )
             showMessage("Timetable entry saved")
         }
@@ -524,7 +877,15 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         viewModelScope.launch {
-            repo.saveNotice(NoticeEntity(id = id, title = title.trim(), body = body.trim(), category = category))
+            repo.saveNotice(
+                NoticeEntity(
+                    id = id,
+                    academyId = uiState.value.activeAcademy.id,
+                    title = title.trim(),
+                    body = body.trim(),
+                    category = category
+                )
+            )
             showMessage("Notice published")
         }
     }
@@ -542,7 +903,7 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             runCatching { backupManager.exportBackupJson() }
                 .onSuccess { (file, summary) ->
-                    showMessage("Backup saved (${summary.studentCount} students)")
+                    showMessage("Backup saved (${summary.studentCount} students, ${summary.studyPlanCount} study plans)")
                     pdfGenerator.shareFile(file, "application/json", "Export Academy Backup")
                 }
                 .onFailure {
@@ -568,28 +929,29 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             runCatching { backupManager.restoreFromJson(json) }
                 .onSuccess { summary ->
-                    showMessage("Restored ${summary.studentCount} students & ${summary.feeCount} fee records")
+                    showMessage("Restored ${summary.academyCount} academies, ${summary.studentCount} students, ${summary.studyPlanCount} plans")
                 }
                 .onFailure { showMessage(it.message ?: "Restore failed", true) }
         }
     }
 
-    fun updateSettings(
-        academyName: String,
-        contact: String,
-        address: String,
-        language: String,
-        darkMode: Boolean,
-        currency: String,
-        defaultFeeText: String,
-        timeoutText: String
-    ) {
+    fun updatePreferences(language: String, darkMode: Boolean, timeoutText: String) {
         touchActivity()
-        val defaultFee = defaultFeeText.toDoubleOrNull() ?: 3500.0
         val timeout = (timeoutText.toIntOrNull() ?: 10).coerceIn(1, 120)
+        val academy = uiState.value.activeAcademy
         viewModelScope.launch {
-            prefs.updateSettings(academyName, contact, address, language, darkMode, currency, defaultFee, timeout)
-            showMessage("Settings saved")
+            prefs.updateSettings(
+                academyName = academy.name,
+                academyContact = academy.contactNumber,
+                academyAddress = academy.address,
+                language = language,
+                isDarkMode = darkMode,
+                currency = academy.currency,
+                defaultMonthlyFee = academy.defaultMonthlyFee,
+                sessionTimeoutMinutes = timeout,
+                activeAcademyId = academy.id
+            )
+            showMessage("App preferences updated")
         }
     }
 
@@ -605,7 +967,7 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun exportStudentListPdf() = exportPdf {
-        pdfGenerator.generateStudentListPdf(uiState.value.settings, uiState.value.students)
+        pdfGenerator.generateStudentListPdf(uiState.value.activeAcademy, uiState.value.students)
     }
 
     fun exportStudentProfilePdf(student: StudentEntity) = exportPdf {
@@ -618,14 +980,23 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
             if (subs.isEmpty() || marks.isEmpty()) null
             else Triple(ex.title, marks.sumOf { it.obtainedMarks }, subs.sumOf { it.totalMarks })
         }
-        pdfGenerator.generateStudentProfilePdf(state.settings, student, att, fees, examRows)
+        val report = state.computeStudentPerformance(student.id)
+        pdfGenerator.generateStudentProfilePdf(
+            state.activeAcademy,
+            student,
+            att,
+            fees,
+            examRows,
+            report.strengths,
+            report.improvementAreas
+        )
     }
 
     fun exportAttendancePdf(date: String) = exportPdf {
         val state = uiState.value
         val map = state.attendance.filter { it.date == date }.associateBy { it.studentId }
         val rows = state.activeStudents.map { it to map[it.id]?.status }
-        pdfGenerator.generateAttendanceReportPdf(state.settings, date, rows)
+        pdfGenerator.generateAttendanceReportPdf(state.activeAcademy, date, rows)
     }
 
     fun exportCollectionReportPdf(month: String) = exportPdf {
@@ -633,9 +1004,9 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
         val monthFees = state.fees.filter { it.feeMonth == month }
         val lines = monthFees.map { f ->
             val name = state.students.firstOrNull { it.id == f.studentId }?.fullName ?: "Student #${f.studentId}"
-            "${f.paymentDate}  |  $name  |  Paid: ${state.settings.currency} ${f.amountPaid.toInt()}  |  Bal: ${f.remainingBalance.toInt()}  |  #${f.receiptNumber}"
+            "${f.paymentDate}  |  $name  |  Paid: ${state.activeAcademy.currency} ${f.amountPaid.toInt()}  |  Bal: ${f.remainingBalance.toInt()}  |  #${f.receiptNumber}"
         }.ifEmpty { listOf("No fee payments recorded for $month.") }
-        pdfGenerator.generateFeeReportPdf(state.settings, "Fee Collection Report", month, lines)
+        pdfGenerator.generateFeeReportPdf(state.activeAcademy, "Fee Collection Report", month, lines)
     }
 
     fun exportPendingFeeReportPdf(month: String) = exportPdf {
@@ -644,15 +1015,17 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
             val paid = state.fees.firstOrNull { it.studentId == s.id && it.feeMonth == month }?.amountPaid ?: 0.0
             val pending = (s.monthlyFee - paid).coerceAtLeast(0.0)
             if (pending <= 0) null
-            else "${s.fullName} (${s.className} - Roll #${s.rollNumber})  |  Pending: ${state.settings.currency} ${pending.toInt()}  |  Parent: ${s.parentContactNumber}"
+            else "${s.fullName} (${s.className} - Roll #${s.rollNumber})  |  Pending: ${state.activeAcademy.currency} ${pending.toInt()}  |  Parent: ${s.parentContactNumber}"
         }.ifEmpty { listOf("No pending fees for $month.") }
-        pdfGenerator.generateFeeReportPdf(state.settings, "Pending Fee Report", month, lines)
+        pdfGenerator.generateFeeReportPdf(state.activeAcademy, "Pending Fee Report", month, lines)
     }
 
     fun exportExamReportPdf(exam: ExamEntity) = exportPdf {
         val state = uiState.value
         val subs = state.subjects.filter { it.examId == exam.id }
-        val classStudents = state.students.filter { it.className == exam.className }
+        val classStudents = state.students.filter {
+            it.className == exam.className && (exam.section.isBlank() || it.section.equals(exam.section, ignoreCase = true))
+        }
         val ranked = classStudents.map { s ->
             val mMap = state.marks.filter { it.examId == exam.id && it.studentId == s.id }
                 .associate { it.subjectId to it.obtainedMarks }
@@ -660,20 +1033,57 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
             Triple(s, mMap, totalObt)
         }.sortedByDescending { it.third }
             .mapIndexed { idx, (s, map, _) -> Triple(s, map, idx + 1) }
-        pdfGenerator.generateExamResultPdf(state.settings, exam, subs, ranked)
+        pdfGenerator.generateExamResultPdf(state.activeAcademy, exam, subs, ranked)
     }
 
     fun exportResultCardPdf(exam: ExamEntity, student: StudentEntity, rank: Int) = exportPdf {
         val state = uiState.value
         val subs = state.subjects.filter { it.examId == exam.id }
         val studentMarks = state.marks.filter { it.examId == exam.id && it.studentId == student.id }
-        pdfGenerator.generateIndividualResultCardPdf(state.settings, exam, student, subs, studentMarks, rank)
+        val remark = state.remarks.firstOrNull { it.examId == exam.id && it.studentId == student.id }?.remarks.orEmpty()
+        pdfGenerator.generateIndividualResultCardPdf(state.activeAcademy, exam, student, subs, studentMarks, rank, remark)
+    }
+
+    fun shareResultCardViaWhatsApp(exam: ExamEntity, student: StudentEntity, rank: Int) {
+        touchActivity()
+        viewModelScope.launch {
+            runCatching {
+                val state = uiState.value
+                val subs = state.subjects.filter { it.examId == exam.id }
+                val studentMarks = state.marks.filter { it.examId == exam.id && it.studentId == student.id }
+                val remark = state.remarks.firstOrNull { it.examId == exam.id && it.studentId == student.id }?.remarks.orEmpty()
+                val pdf = pdfGenerator.generateIndividualResultCardPdf(
+                    state.activeAcademy, exam, student, subs, studentMarks, rank, remark
+                )
+                val maxTot = subs.sumOf { it.totalMarks }
+                val obtTot = subs.sumOf { s -> studentMarks.firstOrNull { it.subjectId == s.id }?.obtainedMarks ?: 0.0 }
+                val pct = if (maxTot > 0) (obtTot / maxTot) * 100.0 else 0.0
+                val grade = gradeFor(pct, state.activeAcademy)
+                val msg = buildString {
+                    append("${state.activeAcademy.name} — Result Card\n")
+                    append("Student: ${student.fullName} (Roll #${student.rollNumber})\n")
+                    append("Exam: ${exam.title} (${exam.examDate})\n")
+                    append("Score: ${"%.1f".format(obtTot)} / ${maxTot.toInt()} (${"%.1f".format(pct)}% • Grade $grade • Pos #$rank)\n")
+                    if (student.parentContactNumber.isNotBlank()) {
+                        append("Parent Contact: ${student.parentContactNumber}\n")
+                    }
+                    append("Please find the official PDF Result Card attached.")
+                }
+                pdfGenerator.sharePdfViaWhatsAppOrChooser(
+                    pdf,
+                    msg,
+                    "Share Result Card PDF to WhatsApp (${student.parentContactNumber.ifBlank { student.fullName }})"
+                )
+            }.onFailure {
+                showMessage(it.message ?: "Unable to share result PDF", true)
+            }
+        }
     }
 
     fun exportTimetablePdf(className: String) = exportPdf {
         val state = uiState.value
         val entries = state.timetable.filter { className == "All" || it.className == className }
-        pdfGenerator.generateTimetablePdf(state.settings, className, entries)
+        pdfGenerator.generateTimetablePdf(state.activeAcademy, className, entries)
     }
 
     private fun exportPdf(builder: () -> File) {
@@ -688,6 +1098,7 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     companion object {
-        fun gradeFor(pct: Double): String = PdfReportGenerator.gradeForPercentage(pct)
+        fun gradeFor(pct: Double, academy: AcademyProfileEntity? = null): String =
+            PdfReportGenerator.gradeForPercentage(pct, academy)
     }
 }
